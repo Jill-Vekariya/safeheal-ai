@@ -119,6 +119,8 @@ Implementation 34be70d4cf845c53e91dbffd1ba9cea7e47a2366 passed [PR CI 4014005136
 
 ## Public CPU model study - verified implementation
 
+The [matched recovery audit](RECOVERY_BLOCK_AUDIT.md) reproduces the paired recovery counts and capped-time comparison for this cohort.
+
 A fresh isolated Linux GitHub runner completed five randomized matched blocks and all 15 planned scale-zero trials with the predeclared 90-second horizon. Its exact implementation source is `fd809cae41b60c62b59bd2fc2e2377f5d487b163`. The separate standard demo and normal CI passed at that source: Linux 559 passed, 1 opt-in skip; Windows 558 passed, 2 expected skips.
 
 | Arm | Attempts | Recovered / 5 | Censored | Observed mean (s) | Restricted mean (s) |
