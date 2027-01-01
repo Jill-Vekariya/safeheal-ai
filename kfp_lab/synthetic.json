@@ -1,0 +1,461 @@
+[
+  {
+    "name": "OOM with task still running",
+    "expected": "possible_stale_running",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Reconciled failure",
+    "expected": "consistent",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "FAILED",
+      "lifecycle_message": "main: OOMKilled (exit code 137)"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Delayed report from first attempt",
+    "expected": "unmatched_evidence",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "SUCCEEDED",
+      "lifecycle_message": null
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "1",
+      "pod_uid": "pod-A",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Recovery",
+    "expected": "consistent",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "SUCCEEDED",
+      "lifecycle_message": null
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Succeeded",
+      "reason": "Completed"
+    }
+  },
+  {
+    "name": "Warning left after successful retry",
+    "expected": "unexpected_warning",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "SUCCEEDED",
+      "lifecycle_message": "ImagePullBackOff"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Succeeded",
+      "reason": "Completed"
+    }
+  },
+  {
+    "name": "Missing image",
+    "expected": "warning_visible",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "PENDING",
+      "lifecycle_message": "ImagePullBackOff: demo"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Pending",
+      "reason": "ErrImagePull"
+    }
+  },
+  {
+    "name": "Missing diagnostic",
+    "expected": "check_diagnostic",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": null
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Pending",
+      "reason": "Unschedulable"
+    }
+  },
+  {
+    "name": "Unregistered executor",
+    "expected": "insufficient_identity",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "state": "RUNNING",
+      "lifecycle_message": null
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Evidence belongs to a sibling",
+    "expected": "unmatched_evidence",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": null
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "sibling",
+      "attempt_id": "2",
+      "pod_uid": "pod-C",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Late callback despite same task",
+    "expected": "unmatched_evidence",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "1",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Different pod with same attempt label",
+    "expected": "unmatched_evidence",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "earlier",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Other namespace",
+    "expected": "unmatched_evidence",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "other",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Different run",
+    "expected": "unmatched_evidence",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-Z",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Waiting for fresh sample",
+    "expected": "wait_for_observation",
+    "after_observation_window": false,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "No confirmed kill",
+    "expected": "out_of_scope",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "Error"
+    }
+  },
+  {
+    "name": "Reason only mentioned in detail",
+    "expected": "check_diagnostic",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "FAILED",
+      "lifecycle_message": "Other: OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "Normal startup",
+    "expected": "out_of_scope",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "PENDING",
+      "lifecycle_message": null
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Pending",
+      "reason": "ContainerCreating"
+    }
+  },
+  {
+    "name": "Scheduler warning",
+    "expected": "warning_visible",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "RUNNING",
+      "lifecycle_message": "Unschedulable: insufficient CPU"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Pending",
+      "reason": "Unschedulable"
+    }
+  },
+  {
+    "name": "Pending executor with terminal task",
+    "expected": "review_timeout_or_state",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "FAILED",
+      "lifecycle_message": "ImagePullBackOff: demo"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Pending",
+      "reason": "ErrImagePull"
+    }
+  },
+  {
+    "name": "State conflict",
+    "expected": "check_state",
+    "after_observation_window": true,
+    "task": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "state": "SUCCEEDED",
+      "lifecycle_message": "OOMKilled"
+    },
+    "executor": {
+      "namespace": "demo",
+      "run_id": "run-A",
+      "task_id": "training",
+      "attempt_id": "2",
+      "pod_uid": "pod-B",
+      "phase": "Failed",
+      "reason": "OOMKilled"
+    }
+  }
+]
