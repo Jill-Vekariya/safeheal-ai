@@ -29,6 +29,6 @@ jobs:
       - name: Check verdicts and summary
         run: |
           "$RUNNER_TEMP/audit" < kfp_lab/synthetic.json > "$RUNNER_TEMP/results.json"
-          python -m unittest kfp_lab.test_report -v
+          python -m unittest kfp_lab.test_report kfp_lab.test_observe -v
           python -m kfp_lab.report "$RUNNER_TEMP/results.json" "$RUNNER_TEMP/summary"
           cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"

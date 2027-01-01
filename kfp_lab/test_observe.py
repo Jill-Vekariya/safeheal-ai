@@ -1,0 +1,57 @@
+import unittest
+
+from .observe import observed, pod_rows, task_rows
+
+
+class ObservationTests(unittest.TestCase):
+    def setUp(self):
+        self.workflow = {"metadata": {"namespace": "kubeflow", "uid": "wf-123",
+                                     "labels": {"pipeline/runid": "run-1"}}}
+        self.pod = {
+            "metadata": {"namespace": "kubeflow", "ownerReferences": [
+                {"kind": "Workflow", "uid": "wf-123"}]},
+            "spec": {"containers": [{"name": "main", "image": "registry.invalid/safeheal/missing:v1"}]},
+            "status": {"containerStatuses": [
+                {"name": "main", "state": {"waiting": {"reason": "ImagePullBackOff"}}}]},
+        }
+        self.run = {"run_id": "run-1", "run_details": {"task_details": [
+            {"display_name": "healthy-control", "state": "SUCCEEDED"}]}}
+
+    def pods(self):
+        return pod_rows([self.pod], [self.workflow], "run-1")
+
+    def test_scoped_signals(self):
+        rows, count = task_rows(self.run, "run-1")
+        self.assertEqual(count, 1)
+        self.assertEqual(rows[0][2], "unavailable")
+        self.assertTrue(observed(rows, self.pods()))
+        self.assertFalse(observed(rows * 2, self.pods()))
+        self.assertFalse(observed(rows, self.pods() * 2))
+
+    def test_reject_other_run(self):
+        with self.assertRaises(ValueError):
+            task_rows(self.run, "other")
+        self.pod["metadata"]["labels"] = {"pipeline/runid": "other"}
+        self.assertEqual(self.pods(), [])
+
+    def test_wrong_owner(self):
+        self.workflow["metadata"]["uid"] = "unrelated"
+        self.assertEqual(self.pods(), [])
+
+    def test_wrong_namespace(self):
+        self.pod["metadata"]["namespace"] = "other"
+        self.assertEqual(self.pods(), [])
+
+    def test_ignore_sidecar_and_old_state(self):
+        status = self.pod["status"]["containerStatuses"][0]
+        status["name"] = "sidecar"
+        self.assertEqual(self.pods(), [])
+        status["name"] = "main"
+        status["lastState"] = status.pop("state")
+        status["state"] = {"running": {}}
+        self.assertFalse(observed(task_rows(self.run, "run-1")[0], self.pods()))
+
+    def test_camel_case_and_no_raw_diagnostics(self):
+        data = {"runId": "run-1", "runDetails": {"taskDetails": [
+            {"displayName": "missing-image", "state": "RUNNING", "lifecycleMessage": "raw data"}]}}
+        self.assertEqual(task_rows(data, "run-1"), ([("missing-image", "RUNNING", "present")], 1))
