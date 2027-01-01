@@ -24,10 +24,17 @@ kubectl -n kubeflow rollout status deploy/ml-pipeline --timeout=420s || {
   exit 1
 }
 kubectl -n kubeflow rollout status deploy/workflow-controller --timeout=150s
-kubectl -n kubeflow port-forward svc/ml-pipeline 18888:8888 > "$tmp/pf.log" 2>&1 &
+kubectl -n kubeflow port-forward --address 127.0.0.1 svc/ml-pipeline :8888 > "$tmp/pf.log" 2>&1 &
 pf=$!
 for i in {1..30}; do
-  curl -fsS http://127.0.0.1:18888/apis/v2beta1/healthz >/dev/null && break
+  kill -0 "$pf" || { echo "Port forward stopped"; exit 1; }
+  port=$(sed -nE 's/^Forwarding from 127[.]0[.]0[.]1:([0-9]+) -> .*/\1/p' "$tmp/pf.log" | head -1)
+  if [[ -n "$port" ]] && curl -fsS --max-time 3 "http://127.0.0.1:$port/apis/v2beta1/healthz" >/dev/null; then
+    kill -0 "$pf"
+    SAFEHEAL_KFP_PORT="$port" python live.py
+    exit 0
+  fi
   sleep 2
 done
-python live.py
+echo "Local KFP endpoint never became healthy"
+exit 1

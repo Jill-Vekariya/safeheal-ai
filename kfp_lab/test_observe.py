@@ -1,6 +1,6 @@
 import unittest
 
-from .observe import observed, pod_rows, task_rows
+from .observe import failed_executors, observed, pod_rows, task_rows
 
 
 class ObservationTests(unittest.TestCase):
@@ -55,3 +55,14 @@ class ObservationTests(unittest.TestCase):
         data = {"runId": "run-1", "runDetails": {"taskDetails": [
             {"displayName": "missing-image", "state": "RUNNING", "lifecycleMessage": "raw data"}]}}
         self.assertEqual(task_rows(data, "run-1"), ([("missing-image", "RUNNING", "present")], 1))
+
+    def test_failed_pods_are_unique_and_run_scoped(self):
+        self.pod["metadata"]["uid"] = "u1"
+        self.pod["spec"]["containers"][0]["image"] = "python:3.12-slim"
+        state = {"terminated": {"exitCode": 17, "reason": "Error"}}
+        self.pod["status"]["containerStatuses"][0]["state"] = state
+        items = [self.pod, self.pod]
+        self.assertEqual(failed_executors(items, [self.workflow], "run-1"), {"u1"})
+        self.assertFalse(failed_executors(items, [self.workflow], "other"))
+        state["terminated"]["exitCode"] = 0
+        self.assertFalse(failed_executors(items, [self.workflow], "run-1"))

@@ -32,9 +32,8 @@ def scoped(meta, run_id):
                     (RUN_KEY, "pipelines.kubeflow.org/runid", "pipelines.kubeflow.org/run-id")))
 
 
-def pod_rows(items, workflows, run_id):
+def executor_rows(items, workflows, run_id):
     owners = {w["metadata"]["uid"] for w in workflows if scoped(w["metadata"], run_id)}
-    rows = []
     for pod in items:
         meta = pod["metadata"]
         if meta.get("namespace") != "kubeflow":
@@ -55,7 +54,7 @@ def pod_rows(items, workflows, run_id):
         if image == "registry.invalid/safeheal/missing:v1":
             role = "missing-image"
         elif image in ("python:3.12-slim", "docker.io/library/python:3.12-slim"):
-            role = "healthy-control"
+            role = "python-executor"
         else:
             continue
         for status in pod["status"].get("containerStatuses", []):
@@ -64,8 +63,16 @@ def pod_rows(items, workflows, run_id):
                 reason = (state.get("waiting") or {}).get("reason")
                 if reason not in BLOCKED:
                     reason = (state.get("terminated") or {}).get("reason") or "other"
-                rows.append((role, reason))
-    return sorted(rows)
+                yield role, reason, meta.get("uid"), (state.get("terminated") or {}).get("exitCode")
+
+
+def pod_rows(items, workflows, run_id):
+    return sorted((role, reason) for role, reason, _, _ in executor_rows(items, workflows, run_id))
+
+
+def failed_executors(items, workflows, run_id):
+    return {uid for role, _, uid, code in executor_rows(items, workflows, run_id)
+            if role == "python-executor" and uid and isinstance(code, int) and code > 0}
 
 
 def observed(tasks, pods):

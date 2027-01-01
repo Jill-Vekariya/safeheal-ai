@@ -20,6 +20,19 @@ def attribution_pipeline():
     missing_image().set_caching_options(False)
 
 
+@dsl.container_component
+def fail_predictably():
+    return dsl.ContainerSpec(image="python:3.12-slim", command=["python", "-c"],
+                             args=["raise SystemExit(17)"])
+
+
+@dsl.pipeline(name="safeheal-retry-isolation")
+def retry_pipeline():
+    fail_predictably().set_caching_options(False).set_retry(num_retries=1)
+
+
 if __name__ == "__main__":
     compiler.Compiler().compile(pipeline_func=attribution_pipeline,
                                 package_path="safeheal-attribution.yaml")
+    compiler.Compiler().compile(pipeline_func=retry_pipeline,
+                                package_path="safeheal-retry.yaml")
