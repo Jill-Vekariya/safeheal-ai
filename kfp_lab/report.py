@@ -46,7 +46,7 @@ def render(cases, results):
           "| Scenario | Stage | Verdict |", "|---|---|---|"]
     table = []
     for name, stage, result in rows:
-        md.append(f"| {name} | {stage} | {result} |")
+        md.append(f"| {escape(name)} | {stage} | {result} |")
         table.append(f'<tr data-stage="{escape(stage)}"><td>{escape(name)}</td>'
                      f'<td>{escape(stage)}</td><td><code>{escape(result)}</code></td></tr>')
     metrics = ["# HELP safeheal_kfp_fixture_cases Number of synthetic cases per verdict.",

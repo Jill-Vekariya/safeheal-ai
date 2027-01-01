@@ -107,11 +107,11 @@ func read(r io.Reader) ([]Snapshot, error) {
 	return cases, nil
 }
 
-func main() {
-	cases, err := read(os.Stdin)
+func run(input io.Reader, output, diagnostic io.Writer) int {
+	cases, err := read(input)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(diagnostic, err)
+		return 2
 	}
 	var results []string
 	code := 0
@@ -119,12 +119,16 @@ func main() {
 		v := verdict(s)
 		results = append(results, v)
 		if s.Expected != "" && s.Expected != v {
-			fmt.Fprintf(os.Stderr, "unexpected verdict at row %d\n", i+1)
+			fmt.Fprintf(diagnostic, "unexpected verdict at row %d\n", i+1)
 			code = 1
 		}
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(results); err != nil {
-		os.Exit(2)
+	if err := json.NewEncoder(output).Encode(results); err != nil {
+		return 2
 	}
-	os.Exit(code)
+	return code
+}
+
+func main() {
+	os.Exit(run(os.Stdin, os.Stdout, os.Stderr))
 }

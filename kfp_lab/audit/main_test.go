@@ -48,3 +48,37 @@ func FuzzIdentity(f *testing.F) {
 		}
 	})
 }
+
+func TestExitCodesAndRedaction(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		code  int
+	}{
+		{`[{"name":"private note"}]`, 0},
+		{`[{"expected":"consistent","name":"private note"}]`, 1},
+		{`{"invalid":"private note"}`, 2},
+	} {
+		var out, diagnostic strings.Builder
+		if got := run(strings.NewReader(tc.input), &out, &diagnostic); got != tc.code {
+			t.Fatalf("got %d, want %d", got, tc.code)
+		}
+		if strings.Contains(out.String()+diagnostic.String(), "private note") {
+			t.Fatal("input echoed")
+		}
+	}
+}
+
+func TestOldFailureBetweenSuccessfulSnapshots(t *testing.T) {
+	id := Identity{"ns", "run", "task", "2", "pod-2"}
+	s := Snapshot{Settled: true, Task: Task{id, "SUCCEEDED", ""}, Executor: Executor{id, "Succeeded", "Completed"}}
+	old := s
+	old.Executor = Executor{Identity{"ns", "run", "task", "1", "pod-1"}, "Failed", "OOMKilled"}
+	for _, step := range []struct {
+		snapshot Snapshot
+		want     string
+	}{{s, "consistent"}, {old, "unmatched_evidence"}, {s, "consistent"}} {
+		if got := verdict(step.snapshot); got != step.want {
+			t.Fatalf("got %s, want %s", got, step.want)
+		}
+	}
+}
