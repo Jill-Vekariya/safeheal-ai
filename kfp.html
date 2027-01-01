@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeHeal | Two views of a pipeline failure</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;color:#172c40;background:#f0f4f6;margin:0}
+main{width:min(920px,92%);margin:3rem auto}header,nav,.row,.time{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #b6c8d1;padding-bottom:1rem}header b{font-size:20px}a{color:#105f70;text-underline-offset:4px}
+h1{font-size:clamp(30px,4vw,43px);line-height:1.13;letter-spacing:-.035em;margin:2.4rem 0 .65rem}
+p{max-width:75ch;margin:.7rem 0}small,footer{color:#465b6e}section{background:white;border-radius:16px;padding:clamp(15px,3vw,30px);margin:1.35rem auto;border:1px solid #d4dfe5}
+h2{font-size:19px;margin:0}.time b{font:700 27px monospace;color:#14685d}
+button{background:#edf4f7;color:#284559;min-height:44px;padding:.65em;border:1px solid #d8e3e9;border-radius:8px;cursor:pointer;font:600 15px system-ui;flex:1}
+button[aria-pressed=true]{background:#153653;color:white;border-color:#153653}button:hover{outline:2px solid #15907e}
+nav{margin:17px 0 24px;gap:6px}article{border-top:1px solid #dbe3e8;padding:17px 0}
+.row{justify-content:flex-start;display:grid;grid-template-columns:1fr 1fr 1.1fr}
+label,.label{font-size:12px;letter-spacing:.09em;font-weight:700;text-transform:uppercase;color:#627589}
+output{display:inline-block;font:600 15px ui-monospace,monospace;overflow-wrap:anywhere}
+[data-tone=good]{color:#06715d}[data-tone=bad]{color:#a2470e}
+#note{border-left:4px solid #149486;background:#ecf7f5;padding:15px;max-width:none;margin-bottom:0;min-height:82px}
+footer{font-size:14px}summary{cursor:pointer;font-weight:600}
+@media(max-width:620px){main{margin:1.4rem auto}.row{grid-template-columns:1fr 1.3fr}.row b{grid-column:1/-1}.label span:first-child{display:none}button{font-size:13px;padding:.5em .2em}output{font-size:13px}header{font-size:13px}header b{font-size:17px}.time b{font-size:20px}h2{font-size:16px}}
+</style>
+<main>
+<header><b>SafeHeal <span style="color:#107568">/</span> Pipelines</b>
+<a href="https://github.com/Jill-Vekariya/safeheal-ai/actions/runs/53119226139">View run 53119226139 ↗</a></header>
+<h1>Two views of a pipeline failure</h1>
+<p>One task finished. Its sibling could not pull its image. Step through the recorded observations to compare the Kubeflow task state with the Kubernetes container reason.</p>
+<section>
+<div class="time"><h2>Recorded observations</h2><b id="elapsed"></b></div>
+<nav aria-label="Time since submission"></nav>
+<div class="row label"><span>Task</span><span>KFP state</span><span>Pod reason</span></div>
+<article class="row"><b>Healthy control</b><output></output><output></output></article>
+<article class="row"><b>Missing image</b><output></output><output></output></article>
+<p aria-live="polite" id="note"></p>
+</section>
+<details><summary>How to read these samples</summary>
+<p>The observer polled approximately every eight seconds and logged changes. Times are rounded from the return of the submission call. A dash means the observer had no matching record. “Other” means the observer found a container without a recognized reason.</p>
+<p>The selected lifecycle message field was unavailable. A pending image pull can recover, so the RUNNING state alone does not establish a defect. This run did not test an out-of-memory kill or automatic recovery.</p></details>
+<footer><p>Single recorded run · KFP 2.18.3 · SDK 2.18.0 · kind v0.33.0 · January 1, 2027</p></footer>
+</main>
+<script>
+const samples = [
+ [0,"—","—","—","—","The run was pending. No task records had arrived."],
+ [8,"—","—","—","—","The run was running. Four task records were available, but neither workload matched yet."],
+ [33,"RUNNING","Other","RUNNING","Other","Both tasks were running. Neither main container had a recognized reason."],
+ [41,"RUNNING","Completed","RUNNING","ErrImagePull","The control container completed and the other image pull failed. Both tasks still showed RUNNING."],
+ [57,"SUCCEEDED","Completed","RUNNING","ImagePullBackOff","KFP confirmed control success. Kubernetes was backing off before another image pull. The blocked task still showed RUNNING."]
+];
+const nav = document.querySelector("nav");
+function show(index) {
+ const point = samples[index];
+ document.querySelector("#elapsed").textContent = "+" + point[0] + " s";
+ document.querySelectorAll("output").forEach((out,i)=>{
+   const v = point[i+1];
+   out.textContent = v;
+   out.dataset.tone = ["SUCCEEDED","Completed"].includes(v) ? "good" :
+       ["ErrImagePull","ImagePullBackOff"].includes(v) ? "bad" : "";
+ });
+ document.querySelector("#note").textContent = point[5];
+ [...nav.children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===index)));
+}
+samples.forEach((point,i)=>{
+ const b=document.createElement("button");
+ b.textContent=point[0]+" s";
+ b.onclick=()=>show(i);
+ nav.appendChild(b);
+});
+show(samples.length-1);
+</script>
+</html>
