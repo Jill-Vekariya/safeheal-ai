@@ -1,0 +1,76 @@
+"""Extract low-cardinality, run-scoped measurements from KFP and pod API data."""
+from collections import Counter
+
+ROLES = {"healthy-control", "missing-image"}
+BLOCKED = {"ImagePullBackOff", "ErrImagePull"}
+RUN_KEY = "pipeline/runid"
+
+
+def task_rows(data, run_id):
+    if not run_id or (data.get("run_id") or data.get("runId")) != run_id:
+        raise ValueError("KFP run mismatch")
+    details = data.get("run_details") or data.get("runDetails") or {}
+    tasks = details.get("task_details") or details.get("taskDetails") or []
+    result = []
+    for task in tasks:
+        parent = task.get("run_id") or task.get("runId")
+        if parent and parent != run_id:
+            continue
+        name = task.get("display_name") or task.get("displayName")
+        if name not in ROLES:
+            continue
+        message = task.get("lifecycle_message", task.get("lifecycleMessage"))
+        result.append((name, task.get("state") or "UNKNOWN",
+                       "unavailable" if message is None else "present" if message else "empty"))
+    return sorted(result), len(tasks)
+
+
+def scoped(meta, run_id):
+    labels = meta.get("labels") or {}
+    return (meta.get("namespace") == "kubeflow" and bool(run_id)
+            and any(labels.get(k) == run_id for k in
+                    (RUN_KEY, "pipelines.kubeflow.org/runid", "pipelines.kubeflow.org/run-id")))
+
+
+def pod_rows(items, workflows, run_id):
+    owners = {w["metadata"]["uid"] for w in workflows if scoped(w["metadata"], run_id)}
+    rows = []
+    for pod in items:
+        meta = pod["metadata"]
+        if meta.get("namespace") != "kubeflow":
+            continue
+        labels = meta.get("labels") or {}
+        if any(labels[k] != run_id for k in (RUN_KEY, "pipelines.kubeflow.org/runid",
+                                            "pipelines.kubeflow.org/run-id") if k in labels):
+            continue
+        if not scoped(meta, run_id) and not any(
+            o.get("kind") == "Workflow" and o.get("uid") in owners
+            for o in meta.get("ownerReferences", [])
+        ):
+            continue
+        containers = [c for c in pod["spec"]["containers"] if c["name"] == "main"]
+        if len(containers) != 1:
+            continue
+        image = containers[0]["image"]
+        if image == "registry.invalid/safeheal/missing:v1":
+            role = "missing-image"
+        elif image in ("python:3.12-slim", "docker.io/library/python:3.12-slim"):
+            role = "healthy-control"
+        else:
+            continue
+        for status in pod["status"].get("containerStatuses", []):
+            if status["name"] == "main":
+                state = status["state"]
+                reason = (state.get("waiting") or {}).get("reason")
+                if reason not in BLOCKED:
+                    reason = (state.get("terminated") or {}).get("reason") or "other"
+                rows.append((role, reason))
+    return sorted(rows)
+
+
+def observed(tasks, pods):
+    counts = Counter(row[0] for row in tasks)
+    missing = [reason for role, reason in pods if role == "missing-image"]
+    return (counts["healthy-control"] == 1 and counts["missing-image"] <= 1
+            and any(row[:2] == ("healthy-control", "SUCCEEDED") for row in tasks)
+            and len(missing) == 1 and missing[0] in BLOCKED)
