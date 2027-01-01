@@ -7,7 +7,7 @@ import urllib.request
 
 import kfp
 
-from observe import failed_executors, observed, pod_rows, task_rows
+from observe import executor_rows, observed, pod_rows, scoped, task_rows
 
 HOST = f"http://127.0.0.1:{int(os.environ.get('SAFEHEAL_KFP_PORT', '0'))}"
 
@@ -64,22 +64,35 @@ def retry_trial(client):
     )
     started = time.monotonic()
     attempts = set()
+    seen = set()
     previous = None
     while time.monotonic() - started < 240:
         data = fetch(retry.run_id)
         if (data.get("run_id") or data.get("runId")) != retry.run_id:
             raise ValueError("KFP retry run mismatch")
-        attempts.update(failed_executors(resources("pods"), resources("workflows.argoproj.io"),
-                                         retry.run_id))
-        current = (data.get("state"), len(attempts))
+        workflows = resources("workflows.argoproj.io")
+        rows = list(executor_rows(resources("pods"), workflows, retry.run_id))
+        for role, _, uid, code in rows:
+            if role == "python-executor" and uid:
+                seen.add(uid)
+                if isinstance(code, int) and code > 0:
+                    attempts.add(uid)
+        # The Argo status survives pod garbage collection. Never add its count
+        # to the pod UID count, since both sources can describe the same try.
+        nodes = [n for w in workflows if scoped(w["metadata"], retry.run_id)
+                 for n in (w.get("status", {}).get("nodes") or {}).values()
+                 if n.get("type") == "Pod" and "executor" in n.get("displayName", "")]
+        failed_nodes = {n["id"] for n in nodes if n.get("id") and n.get("phase") == "Failed"}
+        current = (data.get("state"), len(attempts), len(seen), len(failed_nodes))
         if previous != current:
             print(json.dumps({"seconds": round(time.monotonic() - started),
-                              "retry_pods": current}), flush=True)
+                              "run_state": current[0], "failed_uids": len(attempts),
+                              "observed_uids": len(seen), "failed_argo_executors": len(failed_nodes)}), flush=True)
             previous = current
-        if current == ("FAILED", 2):
+        if current[0] == "FAILED" and len(attempts) == len(seen) == 2:
             print("Retry evidence: two distinct failed executors and one failed run.")
             return
-        time.sleep(3)
+        time.sleep(0.5 if len(attempts) < 2 else 2)
     raise SystemExit("Inconclusive: expected two distinct failed executor pods and a failed run")
 
 
