@@ -9,6 +9,13 @@ The lab never calls the SafeHeal recovery controller. The live workload delibera
 requests one unavailable image. Run it only on the disposable cluster created by
 the wrapper. The Go checker and the report need no network, model or credentials.
 
+## Replay a real observation
+
+Open [the interactive timeline](../docs/demo/kfp.html) locally in a browser. It
+replays [one recorded run](https://github.com/Jill-Vekariya/safeheal-ai/actions/runs/53119226139)
+without connecting to a cluster. The [evidence notes](RESULTS.md) explain the
+sample times and the earlier inconclusive trial.
+
 ## Run the checks
 
 From the repository root on Linux or macOS, with Go 1.23+ and Python 3.12:
@@ -66,7 +73,7 @@ bash kfp_lab/cluster.sh
 ```
 
 The wrapper creates its own kubeconfig, starts kind, installs the KFP 2.18.3
-standalone manifests and forwards the API on loopback. Leave port 18888 free.
+standalone manifests and forwards the API on a private loopback port.
 It deletes its named cluster on exit. If the process is forcibly killed, inspect
 `kind get clusters` for the specific sh-kfp- name printed by that invocation.
 
@@ -77,6 +84,12 @@ and an image-pull failure from the test run. It rejects an ambiguous pair and
 ignores sidecars and previous container states. This measures symptom isolation.
 A missing lifecycle field is recorded as unavailable. This API version does not
 justify inferring that a user saw a warning in the UI.
+
+The second pipeline raises a deliberate error with a single configured retry.
+The sampler counts distinct failed Python executor pod UIDs within that run.
+The trial requires two such UIDs and a FAILED run within four minutes.
+The observation cannot distinguish an injected exit code from a wrapper error.
+The test does not claim that a late event was injected into a running backend.
 
 ## Upstream context and limits
 

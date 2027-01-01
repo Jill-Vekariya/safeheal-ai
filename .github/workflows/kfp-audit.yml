@@ -1,9 +1,9 @@
 name: KFP diagnostic regression
 on:
   push:
-    paths: ['kfp_lab/**', 'services/recovery/kubeflow_catalog.py', '.github/workflows/kfp-audit.yml']
+    paths: ['docs/demo/kfp.html', 'kfp_lab/**', 'services/recovery/kubeflow_catalog.py', '.github/workflows/kfp-audit.yml']
   pull_request:
-    paths: ['kfp_lab/**', 'services/recovery/kubeflow_catalog.py', '.github/workflows/kfp-audit.yml']
+    paths: ['docs/demo/kfp.html', 'kfp_lab/**', 'services/recovery/kubeflow_catalog.py', '.github/workflows/kfp-audit.yml']
 permissions:
   contents: read
 jobs:
@@ -32,3 +32,8 @@ jobs:
           python -m unittest kfp_lab.test_report kfp_lab.test_observe -v
           python -m kfp_lab.report "$RUNNER_TEMP/results.json" "$RUNNER_TEMP/summary"
           cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the recorded replay in desktop and mobile layouts
+        run: |
+          python -m venv "$RUNNER_TEMP/ui-check"
+          "$RUNNER_TEMP/ui-check/bin/python" -m pip install -q playwright==1.55.0
+          "$RUNNER_TEMP/ui-check/bin/python" kfp_lab/check_ui.py
