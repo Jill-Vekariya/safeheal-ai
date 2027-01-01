@@ -9,6 +9,8 @@ The lab never calls the SafeHeal recovery controller. The live workload delibera
 requests one unavailable image. Run it only on the disposable cluster created by
 the wrapper. The Go checker and the report need no network, model or credentials.
 
+[Compare cached output types](CACHE.md) across two compiled KFP pipelines and reproduce a string-to-Boolean cache mismatch without a cluster.
+
 ## Replay a real observation
 
 Open [the interactive timeline](../docs/demo/kfp.html) locally in a browser. It

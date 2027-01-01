@@ -67,3 +67,22 @@ the original workload as a control and explicitly selects OnFailure for the
 two-attempt test. A third workload tests successful recovery. See the
 [runbook](README.md) for acceptance criteria and each workflow's job summary
 for measured counts.
+
+## Verified retry outcomes
+
+[Run 53125380868](https://github.com/Jill-Vekariya/safeheal-ai/actions/runs/53125380868)
+on January 1, 2027 passed all three conditions at commit `e73c54a`.
+Kubernetes and Argo independently reported these counts for the same attempts.
+
+| Workload | Failed / successful pod UIDs | Failed / successful Argo nodes | Final KFP state |
+|---|---:|---:|---|
+| Inherited OnError | 1 / 0 | 1 / 0 | FAILED |
+| Explicit OnFailure, always fails | 2 / 0 | 2 / 0 | FAILED |
+| Explicit OnFailure, succeeds on retry | 1 / 1 | 1 / 1 | SUCCEEDED |
+
+At 38 seconds, Kubernetes already showed both terminated executors for each
+explicit retry case. Argo still showed only the first failure and KFP reported
+RUNNING. At 41 seconds, both cases agreed across all three sources. This
+illustrates why an intermediate mismatch needs another observation. The sample
+interval cannot establish the exact propagation delay. The workflow deleted
+the disposable cluster after verification.

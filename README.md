@@ -12,6 +12,8 @@
 
 [Run the diagnostic checks](kfp_lab/README.md) to explore task retries, delayed pod evidence and a disposable two-task pipeline. The lab is read-only with respect to recovery.
 
+[Compare cached output types](kfp_lab/CACHE.md) across two compiled KFP pipelines and reproduce a string-to-Boolean cache mismatch without a cluster.
+
 ## The problem
 
 An incorrect diagnosis must not become an unrestricted infrastructure change. SafeHeal separates read-only diagnosis from recovery authority: rules or a model propose a cause, while a deterministic controller validates evidence and permits one enrolled action under RBAC, admission control, rate limits and a durable journal. Controlled trials compare recovery outcomes with native Kubernetes and a fixed rule.
