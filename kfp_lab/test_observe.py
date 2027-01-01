@@ -1,6 +1,6 @@
 import unittest
 
-from .observe import failed_executors, observed, pod_rows, task_rows
+from .observe import RetryEvidence, failed_executors, observed, pod_rows, task_rows
 
 
 class ObservationTests(unittest.TestCase):
@@ -66,3 +66,64 @@ class ObservationTests(unittest.TestCase):
         self.assertFalse(failed_executors(items, [self.workflow], "other"))
         state["terminated"]["exitCode"] = 0
         self.assertFalse(failed_executors(items, [self.workflow], "run-1"))
+
+
+class RetryEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.workflow = {"metadata": {"namespace": "kubeflow", "uid": "wf",
+                                     "labels": {"pipeline/runid": "trial"}},
+                         "status": {"nodes": {}}}
+
+    def sample(self, evidence, uid, code, state="FAILED", argo=True):
+        if argo:
+            self.workflow["status"]["nodes"][uid] = {
+                "id": "argo-" + uid, "displayName": "executor(0)", "type": "Pod",
+                "phase": "Failed" if code else "Succeeded",
+            }
+        pod = {
+            "metadata": {"uid": uid, "namespace": "kubeflow",
+                         "ownerReferences": [{"kind": "Workflow", "uid": "wf"}]},
+            "spec": {"containers": [{"name": "main", "image": "python:3.12-slim"}]},
+            "status": {"containerStatuses": [
+                {"name": "main", "state": {"terminated": {"exitCode": code}}}]},
+        }
+        evidence.update({"run_id": "trial", "state": state}, [self.workflow], [pod])
+
+    def test_repeated_first_attempt_is_not_a_retry(self):
+        evidence = RetryEvidence("retry", "trial")
+        for _ in range(3):
+            self.sample(evidence, "first", 17)
+        self.assertFalse(evidence.matches())
+        self.sample(evidence, "second", 17)
+        self.assertTrue(evidence.matches())
+
+    def test_inherited_has_its_own_contract(self):
+        evidence = RetryEvidence("inherited", "trial")
+        self.sample(evidence, "first", 17)
+        self.assertTrue(evidence.matches())
+        self.sample(evidence, "second", 17)
+        self.assertFalse(evidence.matches())
+
+    def test_recovery_needs_distinct_success_and_terminal_run(self):
+        evidence = RetryEvidence("recovery", "trial")
+        self.sample(evidence, "first", 17, "RUNNING")
+        self.sample(evidence, "second", 0, "RUNNING")
+        self.assertFalse(evidence.matches())
+        self.sample(evidence, "second", 0, "SUCCEEDED")
+        self.assertTrue(evidence.matches())
+
+    def test_no_double_count_across_sources(self):
+        evidence = RetryEvidence("retry", "trial")
+        self.sample(evidence, "first", 17)
+        self.sample(evidence, "second", 17, argo=False)
+        self.assertFalse(evidence.matches())
+
+    def test_conflicting_reports_on_one_uid(self):
+        evidence = RetryEvidence("recovery", "trial")
+        self.sample(evidence, "first", 17)
+        self.sample(evidence, "first", 0, "SUCCEEDED")
+        self.assertFalse(evidence.matches())
+
+    def test_other_run_rejected(self):
+        with self.assertRaises(ValueError):
+            RetryEvidence("retry", "trial").update({"runId": "other"}, [], [])

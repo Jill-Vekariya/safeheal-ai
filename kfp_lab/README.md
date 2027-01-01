@@ -85,11 +85,33 @@ ignores sidecars and previous container states. This measures symptom isolation.
 A missing lifecycle field is recorded as unavailable. This API version does not
 justify inferring that a user saw a warning in the UI.
 
-The second pipeline raises a deliberate error with a single configured retry.
-The sampler counts distinct failed Python executor pod UIDs within that run.
-The trial requires two such UIDs and a FAILED run within four minutes.
-The observation cannot distinguish an injected exit code from a wrapper error.
-The test does not claim that a late event was injected into a running backend.
+## Why one configured retry can mean one or two attempts
+
+The [controller defaults](https://github.com/kubeflow/pipelines/blob/3259527236d844d9eab651672adac784b121ce9c/manifests/kustomize/third-party/argo/base/workflow-controller-configmap-patch.yaml)
+set OnError. The [KFP compiler](https://github.com/kubeflow/pipelines/blob/3259527236d844d9eab651672adac784b121ce9c/backend/src/v2/compiler/argocompiler/container.go)
+leaves an unspecified policy to the deployment. A process exiting with an error
+is a workload failure, so the explicit OnFailure arm is essential.
+
+After the sibling test, the runner submits three independent runs with one
+configured retry each. These are the predeclared expectations for this deployment.
+
+| Case | Workload | Policy | Failed / successful executors | Final KFP state |
+|---|---|---|---|---|
+| inherited | Always exits 17 | Inherit OnError | 1 / 0 | FAILED |
+| retry | Always exits 17 | OnFailure | 2 / 0 | FAILED |
+| recovery | Exits 17 unless KFP_RETRY_INDEX is 1 | OnFailure | 1 / 1 | SUCCEEDED |
+
+The observer polls for up to four minutes and filters each run separately.
+A case passes only if Kubernetes pod UID counts and Argo executor node counts
+agree with the expected outcomes, and KFP reports the expected terminal state.
+The two counts describe the same attempts. They must never be added. The
+observer does not claim a one-to-one join between Argo IDs and pod UIDs.
+A nonzero launcher status alone cannot confirm the user process exit code.
+An environment without the pinned retry-index variable cannot pass the recovery
+case by treating a missing index as success.
+
+This measures retry behavior. The synthetic delayed callback checks remain
+separate from the live tests. No late callback is injected into a live backend.
 
 ## Upstream context and limits
 
@@ -101,6 +123,10 @@ The test does not claim that a late event was injected into a running backend.
   guard refuses to guess. A live reproduction of this outage needs independent
   workflow identity and a controlled retry. The sibling experiment does not
   reproduce that bug.
+- Review [missing executor registration #15733](https://github.com/kubeflow/pipelines/pull/15733)
+  and [retry fencing #16807](https://github.com/kubeflow/pipelines/pull/16807)
+  before working on upstream changes. The lab targets a pinned release and
+  makes no claim about those proposals or the current main branch.
 - [KFP 2.18.3 API](https://github.com/kubeflow/pipelines/blob/2.18.3/backend/api/v2beta1/run.proto)
   defines the task fields used for this pinned release. Recheck the schema before
   comparing a new release with this baseline.

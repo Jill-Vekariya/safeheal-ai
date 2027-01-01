@@ -81,3 +81,58 @@ def observed(tasks, pods):
     return (counts["healthy-control"] == 1 and counts["missing-image"] <= 1
             and any(row[:2] == ("healthy-control", "SUCCEEDED") for row in tasks)
             and len(missing) == 1 and missing[0] in BLOCKED)
+
+
+class RetryEvidence:
+    """Keep pod and Argo counts independent. Repeated snapshots add no attempts."""
+
+    EXPECTED = {
+        # run state, failed executor count, successful executor count
+        "inherited": ("FAILED", 1, 0),
+        "retry": ("FAILED", 2, 0),
+        "recovery": ("SUCCEEDED", 1, 1),
+    }
+
+    def __init__(self, name, run_id):
+        if name not in self.EXPECTED or not run_id:
+            raise ValueError("Invalid experiment")
+        self.name, self.run_id = name, run_id
+        self.seen = set()
+        self.failed = set()
+        self.completed = set()
+        self.failed_nodes = set()
+        self.completed_nodes = set()
+        self.state = None
+
+    def update(self, data, workflows, pods):
+        if (data.get("run_id") or data.get("runId")) != self.run_id:
+            raise ValueError("KFP retry run mismatch")
+        self.state = data.get("state")
+        for role, _, uid, code in executor_rows(pods, workflows, self.run_id):
+            if role != "python-executor" or not uid:
+                continue
+            self.seen.add(uid)
+            if type(code) is int and code >= 0:
+                (self.failed if code else self.completed).add(uid)
+        for workflow in workflows:
+            if not scoped(workflow["metadata"], self.run_id):
+                continue
+            for node in (workflow.get("status", {}).get("nodes") or {}).values():
+                if (node.get("type") != "Pod" or not node.get("id")
+                        or "executor" not in node.get("displayName", "")):
+                    continue
+                if node.get("phase") == "Failed":
+                    self.failed_nodes.add(node["id"])
+                elif node.get("phase") == "Succeeded":
+                    self.completed_nodes.add(node["id"])
+        return {"run_state": self.state, "observed_uids": len(self.seen),
+                "failed_uids": len(self.failed), "successful_uids": len(self.completed),
+                "failed_argo": len(self.failed_nodes), "successful_argo": len(self.completed_nodes)}
+
+    def matches(self):
+        state, failed, succeeded = self.EXPECTED[self.name]
+        return (self.state == state and len(self.seen) == failed + succeeded
+                and not self.failed.intersection(self.completed)
+                and not self.failed_nodes.intersection(self.completed_nodes)
+                and len(self.failed) == len(self.failed_nodes) == failed
+                and len(self.completed) == len(self.completed_nodes) == succeeded)

@@ -1,4 +1,4 @@
-"""Bounded two-task KFP trial on the ephemeral lab cluster only."""
+"""Bounded sibling and retry trials on the ephemeral lab cluster only."""
 import json
 import os
 import subprocess
@@ -7,7 +7,7 @@ import urllib.request
 
 import kfp
 
-from observe import executor_rows, observed, pod_rows, scoped, task_rows
+from observe import RetryEvidence, observed, pod_rows, task_rows
 
 HOST = f"http://127.0.0.1:{int(os.environ.get('SAFEHEAL_KFP_PORT', '0'))}"
 
@@ -51,49 +51,57 @@ def trial():
             previous = current
         if observed(tasks, signals):
             print("Control succeeded and independent image pull failure observed.")
-            retry_trial(client)
+            retry_trials(client)
             return
         time.sleep(8)
     raise SystemExit("Inconclusive: both independent signals required within 300s")
 
 
-def retry_trial(client):
-    retry = client.create_run_from_pipeline_package(
-        "safeheal-retry.yaml", arguments={}, experiment_name="safeheal-kfp",
-        enable_caching=False,
-    )
+def write_summary(trials):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as out:
+        print("## KFP retry experiment\n", file=out)
+        print("Each pair counts failures / successes. Each pod UID is counted once.\n", file=out)
+        print("| Case | Executor pods | Argo nodes | Evidence |", file=out)
+        print("|---|---|---|---|", file=out)
+        for e in trials:
+            print(f"| {e.name} | {len(e.failed)} / {len(e.completed)} | "
+                  f"{len(e.failed_nodes)} / {len(e.completed_nodes)} | "
+                  f"{'Matched' if e.matches() else 'Inconclusive'} |", file=out)
+
+
+def retry_trials(client):
+    trials = {}
+    for name in ("inherited", "retry", "recovery"):
+        run = client.create_run_from_pipeline_package(
+            f"safeheal-{name}.yaml", arguments={}, experiment_name="safeheal-kfp",
+            enable_caching=False,
+        )
+        if not run.run_id or run.run_id in trials:
+            raise ValueError("Expected three distinct run IDs")
+        trials[run.run_id] = RetryEvidence(name, run.run_id)
+
     started = time.monotonic()
-    attempts = set()
-    seen = set()
-    previous = None
+    previous = {}
     while time.monotonic() - started < 240:
-        data = fetch(retry.run_id)
-        if (data.get("run_id") or data.get("runId")) != retry.run_id:
-            raise ValueError("KFP retry run mismatch")
         workflows = resources("workflows.argoproj.io")
-        rows = list(executor_rows(resources("pods"), workflows, retry.run_id))
-        for role, _, uid, code in rows:
-            if role == "python-executor" and uid:
-                seen.add(uid)
-                if isinstance(code, int) and code > 0:
-                    attempts.add(uid)
-        # The Argo status survives pod garbage collection. Never add its count
-        # to the pod UID count, since both sources can describe the same try.
-        nodes = [n for w in workflows if scoped(w["metadata"], retry.run_id)
-                 for n in (w.get("status", {}).get("nodes") or {}).values()
-                 if n.get("type") == "Pod" and "executor" in n.get("displayName", "")]
-        failed_nodes = {n["id"] for n in nodes if n.get("id") and n.get("phase") == "Failed"}
-        current = (data.get("state"), len(attempts), len(seen), len(failed_nodes))
-        if previous != current:
-            print(json.dumps({"seconds": round(time.monotonic() - started),
-                              "run_state": current[0], "failed_uids": len(attempts),
-                              "observed_uids": len(seen), "failed_argo_executors": len(failed_nodes)}), flush=True)
-            previous = current
-        if current[0] == "FAILED" and len(attempts) == len(seen) == 2:
-            print("Retry evidence: two distinct failed executors and one failed run.")
+        pods = resources("pods")
+        for run_id, evidence in trials.items():
+            current = evidence.update(fetch(run_id), workflows, pods)
+            if previous.get(run_id) != current:
+                print(json.dumps({"seconds": round(time.monotonic() - started),
+                                  "case": evidence.name, **current}), flush=True)
+                previous[run_id] = current
+        if all(e.matches() for e in trials.values()):
+            write_summary(trials.values())
+            print("Verified inherited policy, exhausted retry and successful recovery.")
             return
-        time.sleep(0.5 if len(attempts) < 2 else 2)
-    raise SystemExit("Inconclusive: expected two distinct failed executor pods and a failed run")
+        time.sleep(1)
+    write_summary(trials.values())
+    failed = [e.name for e in trials.values() if not e.matches()]
+    raise SystemExit(f"Inconclusive retry evidence after 240s for {failed}")
 
 
 if __name__ == "__main__":

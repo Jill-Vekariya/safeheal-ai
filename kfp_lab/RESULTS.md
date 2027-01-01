@@ -51,3 +51,19 @@ The key question is which persisted identity establishes current ownership after
 registration fails. A test should prove that the original failure is preserved
 without changing the state of a newer successful attempt. Confirm the remaining
 scope against current upstream code before proposing a patch.
+
+## Retry investigation
+
+[Run 53119798288](https://github.com/Jill-Vekariya/safeheal-ai/actions/runs/53119798288)
+observed only one failed executor UID despite a configured retry count of one.
+[Run 53120556213](https://github.com/Jill-Vekariya/safeheal-ai/actions/runs/53120556213)
+sampled more often and compared Kubernetes with Argo. At 31 seconds KFP reported
+FAILED, with one failed pod UID and one failed Argo executor. Neither trial
+met the original two-attempt requirement. Both clusters were deleted.
+
+The original compiled pipeline supplied maxRetryCount but omitted the trigger
+policy. The pinned deployment inherits OnError. The next experiment retains
+the original workload as a control and explicitly selects OnFailure for the
+two-attempt test. A third workload tests successful recovery. See the
+[runbook](README.md) for acceptance criteria and each workflow's job summary
+for measured counts.
